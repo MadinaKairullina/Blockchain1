@@ -93,6 +93,42 @@ def mine_next_block(prev_block, pending_records, miner, target_prefix="00"):
         "records": records,
     }
 
+def verify_chain(blocks, target_prefix="00"):
+    if not blocks:
+        return False, "Block 0: missing genesis block"
+
+    for i, block in enumerate(blocks):
+        header = block.get("header", {})
+        records = block.get("records", [])
+
+        if header.get("index") != i:
+            return False, f"Block {i}: wrong block number"
+
+        if i == 0:
+            if header.get("prev_hash") != "0" * 64:
+                return False, "Block 0: wrong previous hash"
+        else:
+            prev_hash = blocks[i - 1].get("hash")
+            if header.get("prev_hash") != prev_hash:
+                return False, f"Block {i}: wrong previous hash"
+
+        if not records:
+            return False, f"Block {i}: empty records"
+
+        expected_root = MerkleTree(records).root
+        if header.get("merkle_root") != expected_root:
+            return False, f"Block {i}: wrong Merkle root"
+
+        expected_hash = compute_block_hash(header)
+        if block.get("hash") != expected_hash:
+            return False, f"Block {i}: wrong block hash"
+
+        if i > 0 and not str(block.get("hash", "")).startswith(target_prefix):
+            return False, f"Block {i}: hash does not start with {target_prefix}"
+
+    return True, "Blockchain is valid"
+
+
 
 class SharedChainStore:
     def __init__(self, path="blockchain.json", genesis_message="Genesis block"):

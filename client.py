@@ -1,5 +1,5 @@
 import sys
-from chain_store import SharedChainStore
+from chain_store import SharedChainStore, verify_chain
 
 
 def main():
@@ -12,7 +12,7 @@ def main():
     store = SharedChainStore(path=path)
 
     print(f"Miner: {miner} | File: {path}")
-    print("Commands: tx <text> | pending | mine | chain | quit")
+    print("Commands: tx <text> | pending | mine | verify | chain | quit")
 
     while True:
         try:
@@ -46,6 +46,9 @@ def main():
                 f"nonce={header['nonce']} | "
                 f"hash={block['hash']}"
             )
+        elif raw == "verify":
+            ok, message = verify_chain(state["blocks"], target_prefix="00")
+            print(message)
         elif raw == "chain":
             for b in state["blocks"]:
                 h = b["header"]
