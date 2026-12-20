@@ -1,5 +1,64 @@
 import sys
 from chain_store import SharedChainStore, verify_chain
+from merkle_tree import MerkleTree
+
+
+def print_header(miner, path, block_count, author="Madina Kairullina", interface="automatic"):
+    print(f"=== My Blockchain ===  author: {author}  interface: {interface}")
+    print(f"Miner: {miner}  file: {path}  blocks: {block_count}")
+    print("1. Add a record")
+    print("2. Show waiting records")
+    print("3. Mine")
+    print("4. Verify")
+    print("5. Show blocks and block details")
+    print("6. Check a record with a Merkle proof")
+    print("0. Exit")
+
+
+def show_blocks(blocks):
+    for b in blocks:
+        h = b["header"]
+        print(f"\nBlock #{h['index']}")
+        print(f"  hash:        {b['hash']}")
+        print(f"  prev_hash:   {h['prev_hash']}")
+        print(f"  merkle_root: {h['merkle_root']}")
+        print(f"  miner:       {h['miner']}")
+        print(f"  nonce:       {h['nonce']}")
+        print(f"  timestamp:   {h['timestamp']}")
+        print(f"  records ({len(b['records'])}):")
+        for i, rec in enumerate(b["records"]):
+            print(f"    [{i}] {rec}")
+
+
+def check_record_proof(blocks):
+    try:
+        block_idx = int(input("Block number: ").strip())
+        rec_idx = int(input("Record index: ").strip())
+    except ValueError:
+        print("Invalid number.")
+        return
+
+    if not (0 <= block_idx < len(blocks)):
+        print("Block not found.")
+        return
+
+    block = blocks[block_idx]
+    records = block["records"]
+    if not (0 <= rec_idx < len(records)):
+        print("Record not found.")
+        return
+
+    tree = MerkleTree(records)
+    proof = tree.proof_for(rec_idx)
+    record = records[rec_idx]
+    valid = MerkleTree.verify_proof(record, proof, block["header"]["merkle_root"])
+
+    print(f"Record: {record}")
+    print(f"Merkle root: {block['header']['merkle_root']}")
+    print(f"Proof steps: {len(proof)}")
+    for step in proof:
+        print(f"  {step.side}: {step.hash_hex}")
+    print(f"Proof valid: {valid}")
 
 
 def main():
@@ -8,57 +67,48 @@ def main():
         return
 
     miner = sys.argv[1]
-    path = sys.argv[2] if len(sys.argv) > 2 else "blockchain.json"
+    path = sys.argv[2] if len(sys.argv) > 2 else "chain.json"
     store = SharedChainStore(path=path)
 
-    print(f"Miner: {miner} | File: {path}")
-    print("Commands: tx <text> | pending | mine | verify | chain | quit")
-
     while True:
+        state = store.load()
+        print_header(miner=miner, path=path, block_count=len(state["blocks"]))
+
         try:
-            raw = input("> ").strip()
+            choice = input("> ").strip()
         except (EOFError, KeyboardInterrupt):
             break
 
-        if not raw:
-            continue
-
-        if raw == "quit":
+        if choice == "0":
             break
-
-        state = store.load()
-
-        if raw.startswith("tx "):
-            record = raw[3:].strip()
+        elif choice == "1":
+            record = input("Record text: ").strip()
             if record:
                 store.add_record(record)
-                print("Added to pending.")
-        elif raw == "pending":
-            for i, rec in enumerate(state["pending_records"]):
-                print(f"{i}: {rec}")
-        elif raw == "mine":
+                print("Record added.")
+        elif choice == "2":
+            pending = state["pending_records"]
+            if not pending:
+                print("No waiting records.")
+            else:
+                for i, rec in enumerate(pending):
+                    print(f"[{i}] {rec}")
+        elif choice == "3":
             block = store.mine_pending(miner=miner, target_prefix="00")
-            header = block["header"]
+            h = block["header"]
             print(
-                f"Block #{header['index']} | "
-                f"records={len(block['records'])} | "
-                f"merkle_root={header['merkle_root']} | "
-                f"nonce={header['nonce']} | "
-                f"hash={block['hash']}"
+                f"Mined block #{h['index']} | records={len(block['records'])} | "
+                f"merkle_root={h['merkle_root']} | nonce={h['nonce']} | hash={block['hash']}"
             )
-        elif raw == "verify":
-            ok, message = verify_chain(state["blocks"], target_prefix="00")
+        elif choice == "4":
+            _, message = verify_chain(state["blocks"], target_prefix="00")
             print(message)
-        elif raw == "chain":
-            for b in state["blocks"]:
-                h = b["header"]
-                print(
-                    f"#{h['index']} hash={b['hash'][:12]}... "
-                    f"prev={h['prev_hash'][:12]}... root={h['merkle_root'][:12]}... "
-                    f"miner={h['miner']} nonce={h['nonce']} tx={len(b['records'])}"
-                )
+        elif choice == "5":
+            show_blocks(state["blocks"])
+        elif choice == "6":
+            check_record_proof(state["blocks"])
         else:
-            print("Unknown command.")
+            print("Unknown option.")
 
 
 if __name__ == "__main__":
