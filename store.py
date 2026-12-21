@@ -111,3 +111,33 @@ def append_pending_record(record, path=DEFAULT_CHAIN_PATH, genesis_message="Gene
     data["pending_records"].append(str(record))
     save_store(data, path=path)
     return data
+
+def mine_header_nonce(header, target_prefix="00"):
+    nonce = 0
+    while True:
+        candidate = dict(header)
+        candidate["nonce"] = nonce
+        block_hash = compute_block_hash(candidate)
+        if block_hash.startswith(target_prefix):
+            return nonce, block_hash
+        nonce += 1
+
+
+def mine_next_block(prev_block, pending_records, miner, target_prefix="00"):
+    records = [f"reward -> {miner}: 50"] + list(pending_records)
+    tree = MerkleTree(records)
+    header = {
+        "index": prev_block["header"]["index"] + 1,
+        "timestamp": utc_now_iso(),
+        "prev_hash": prev_block["hash"],
+        "merkle_root": tree.root,
+        "miner": miner,
+        "nonce": 0,
+    }
+    nonce, block_hash = mine_header_nonce(header, target_prefix=target_prefix)
+    header["nonce"] = nonce
+    return {
+        "header": header,
+        "hash": block_hash,
+        "records": records,
+    }
