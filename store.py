@@ -74,11 +74,35 @@ def load_store(path=DEFAULT_CHAIN_PATH, genesis_message="Genesis block"):
         save_store(data, path=path)
         return data
 
-    with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        data = {
+            "blocks": [make_genesis_block(message=genesis_message)],
+            "pending_records": [],
+        }
+        save_store(data, path=path)
+        return data
 
-    data.setdefault("blocks", [])
-    data.setdefault("pending_records", [])
+    if not isinstance(data, dict):
+        data = {}
+
+    blocks = data.get("blocks")
+    if not isinstance(blocks, list) or len(blocks) == 0:
+        blocks = [make_genesis_block(message=genesis_message)]
+        data["blocks"] = blocks
+        data["pending_records"] = (
+            list(data["pending_records"])
+            if isinstance(data.get("pending_records"), list)
+            else []
+        )
+        save_store(data, path=path)
+        return data
+
+    if not isinstance(data.get("pending_records"), list):
+        data["pending_records"] = []
+
     return data
 
 
