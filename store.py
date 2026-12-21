@@ -141,3 +141,28 @@ def mine_next_block(prev_block, pending_records, miner, target_prefix="00"):
         "hash": block_hash,
         "records": records,
     }
+
+def mine_and_commit(miner, path=DEFAULT_CHAIN_PATH, genesis_message="Genesis block", target_prefix="00"):
+    data = load_store(path=path, genesis_message=genesis_message)
+    blocks = data["blocks"]
+    prev_block = blocks[-1]
+    pending = list(data.get("pending_records", []))
+
+    block = mine_next_block(
+        prev_block=prev_block,
+        pending_records=pending,
+        miner=miner,
+        target_prefix=target_prefix,
+    )
+
+    blocks.append(block)
+    data["pending_records"] = []
+    save_store(data, path=path)
+
+    header = block["header"]
+    print(f"Block: {header['index']}")
+    print(f"Records: {len(block['records'])}")
+    print(f"Merkle root: {header['merkle_root']}")
+    print(f"Nonce: {header['nonce']}")
+    print(f"Hash: {block['hash']}")
+    return block
