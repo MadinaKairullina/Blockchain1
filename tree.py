@@ -6,7 +6,7 @@ class MerkleTree:
         if not records:
             raise ValueError("Merkle tree requires at least one record")
 
-        self.records = list(records)
+        self.records = [str(r) for r in records]
         self.hash_fn = hash_fn
         self.levels = []
         self._build()
@@ -16,10 +16,10 @@ class MerkleTree:
         return self.levels[-1][0]
 
     def _combine(self, left, right):
-        return self.hash_fn(left.lower() + right.lower())
+        return self.hash_fn(left.lower() + right.lower()).lower()
 
     def _build(self):
-        current = [self.hash_fn(record) for record in self.records]
+        current = [self.hash_fn(record).lower() for record in self.records]
         self.levels.append(current)
 
         while len(current) > 1:
@@ -60,14 +60,17 @@ class MerkleTree:
 
     @staticmethod
     def verify_proof(record, proof, root, hash_fn=sha256_hex):
-        current = hash_fn(record)
+        if not isinstance(root, str) or not root:
+            return False
+
+        current = hash_fn(str(record)).lower()
 
         for sibling_hash, position in proof:
             if position == "R":
-                current = hash_fn(current.lower() + sibling_hash.lower())
+                current = hash_fn(current + str(sibling_hash).lower()).lower()
             elif position == "L":
-                current = hash_fn(sibling_hash.lower() + current.lower())
+                current = hash_fn(str(sibling_hash).lower() + current).lower()
             else:
                 raise ValueError(f"Invalid proof position: {position}")
 
-        return current.lower() == root.lower()
+        return current == root.lower()
