@@ -1,5 +1,6 @@
 from hash_func import sha256_hex
 
+
 class MerkleTree:
     def __init__(self, records, hash_fn=sha256_hex):
         if not records:
@@ -10,8 +11,12 @@ class MerkleTree:
         self.levels = []
         self._build()
 
+    @property
+    def root(self):
+        return self.levels[-1][0]
+
     def _combine(self, left, right):
-        return self.hash_fn((left.lower() + right.lower()).encode("utf-8"))
+        return self.hash_fn(left.lower() + right.lower())
 
     def _build(self):
         current = [self.hash_fn(record) for record in self.records]
@@ -28,3 +33,41 @@ class MerkleTree:
 
             self.levels.append(next_level)
             current = next_level
+
+    def get_proof(self, index):
+        if index < 0 or index >= len(self.records):
+            raise IndexError("Record index out of range")
+
+        proof = []
+        idx = index
+
+        for level in self.levels[:-1]:
+            working = list(level)
+            if len(working) % 2 == 1:
+                working.append(working[-1])
+
+            if idx % 2 == 0:
+                sibling_hash = working[idx + 1]
+                position = "R"
+            else:
+                sibling_hash = working[idx - 1]
+                position = "L"
+
+            proof.append((sibling_hash, position))
+            idx //= 2
+
+        return proof
+
+    @staticmethod
+    def verify_proof(record, proof, root, hash_fn=sha256_hex):
+        current = hash_fn(record)
+
+        for sibling_hash, position in proof:
+            if position == "R":
+                current = hash_fn(current.lower() + sibling_hash.lower())
+            elif position == "L":
+                current = hash_fn(sibling_hash.lower() + current.lower())
+            else:
+                raise ValueError(f"Invalid proof position: {position}")
+
+        return current.lower() == root.lower()
