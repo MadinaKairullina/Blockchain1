@@ -75,7 +75,7 @@ def check_merkle_proof(blocks):
 def main():
     parser = argparse.ArgumentParser(description="Console blockchain client")
     parser.add_argument("--miner", required=True, help="Miner name")
-    parser.add_argument("--author", default="Student", help="Author name")
+    parser.add_argument("--author", default="Kairullina Madina", help="Author name")
     parser.add_argument("--file", default=DEFAULT_CHAIN_PATH, help="Shared chain file")
     parser.add_argument("--prefix", default="00", help="PoW target hex prefix")
     args = parser.parse_args()

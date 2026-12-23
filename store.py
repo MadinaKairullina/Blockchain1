@@ -1,5 +1,7 @@
 import json
 import os
+import sys
+import tempfile
 from datetime import datetime, timezone
 
 from hash_func import sha256_hex
@@ -58,11 +60,26 @@ def make_genesis_block(message="Genesis block", miner="genesis"):
 
 
 def save_store(data, path=DEFAULT_CHAIN_PATH):
-    directory = os.path.dirname(os.path.abspath(path))
-    tmp_path = os.path.join(directory, f".{os.path.basename(path)}.tmp")
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-    os.replace(tmp_path, path)
+    abs_path = os.path.abspath(path)
+    directory = os.path.dirname(abs_path)
+    os.makedirs(directory, exist_ok=True)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=directory,
+            prefix=f".{os.path.basename(abs_path)}.",
+            suffix=".tmp",
+            delete=False,
+        ) as f:
+            tmp_path = f.name
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, abs_path)
+    except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
 
 
 def load_store(path=DEFAULT_CHAIN_PATH, genesis_message="Genesis block"):
@@ -77,13 +94,15 @@ def load_store(path=DEFAULT_CHAIN_PATH, genesis_message="Genesis block"):
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        data = {
-            "blocks": [make_genesis_block(message=genesis_message)],
-            "pending_records": [],
-        }
-        save_store(data, path=path)
-        return data
+    except json.JSONDecodeError as exc:
+        print(
+            f"Warning: {path} is corrupted ({exc}). Not overwriting file.",
+            file=sys.stderr,
+        )
+        return {"blocks": [], "pending_records": []}
+    except OSError as exc:
+        print(f"Warning: cannot read {path} ({exc}).", file=sys.stderr)
+        return {"blocks": [], "pending_records": []}
 
     if not isinstance(data, dict):
         data = {}
@@ -108,17 +127,21 @@ def load_store(path=DEFAULT_CHAIN_PATH, genesis_message="Genesis block"):
 
 def append_pending_record(record, path=DEFAULT_CHAIN_PATH, genesis_message="Genesis block"):
     data = load_store(path=path, genesis_message=genesis_message)
+    if not isinstance(data.get("pending_records"), list):
+        data["pending_records"] = []
     data["pending_records"].append(str(record))
     save_store(data, path=path)
     return data
 
+
 def mine_header_nonce(header, target_prefix="00"):
+    prefix = target_prefix.lower()
     nonce = 0
     while True:
         candidate = dict(header)
         candidate["nonce"] = nonce
-        block_hash = compute_block_hash(candidate)
-        if block_hash.startswith(target_prefix):
+        block_hash = compute_block_hash(candidate).lower()
+        if block_hash.startswith(prefix):
             return nonce, block_hash
         nonce += 1
 
@@ -142,9 +165,18 @@ def mine_next_block(prev_block, pending_records, miner, target_prefix="00"):
         "records": records,
     }
 
-def mine_and_commit(miner, path=DEFAULT_CHAIN_PATH, genesis_message="Genesis block", target_prefix="00"):
+
+def mine_and_commit(
+    miner,
+    path=DEFAULT_CHAIN_PATH,
+    genesis_message="Genesis block",
+    target_prefix="00",
+):
     data = load_store(path=path, genesis_message=genesis_message)
-    blocks = data["blocks"]
+    blocks = data.get("blocks", [])
+    if not blocks:
+        raise RuntimeError(f"Cannot mine: {path} has no valid blocks.")
+
     prev_block = blocks[-1]
     pending = list(data.get("pending_records", []))
 
@@ -156,6 +188,7 @@ def mine_and_commit(miner, path=DEFAULT_CHAIN_PATH, genesis_message="Genesis blo
     )
 
     blocks.append(block)
+    data["blocks"] = blocks
     data["pending_records"] = []
     save_store(data, path=path)
 

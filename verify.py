@@ -8,6 +8,8 @@ def verify_chain(data, target_prefix="00"):
     if not blocks:
         return False, "Chain is empty"
 
+    prefix = str(target_prefix).lower()
+
     for i, block in enumerate(blocks):
         header = block.get("header", {})
         records = block.get("records", [])
@@ -35,8 +37,8 @@ def verify_chain(data, target_prefix="00"):
         if recomputed_hash != saved_hash:
             return False, f"Block {i}: wrong block hash"
 
-        if i > 0 and not saved_hash.startswith(target_prefix):
-            return False, f"Block {i}: hash does not start with {target_prefix}"
+        if i > 0 and not saved_hash.startswith(prefix):
+            return False, f"Block {i}: hash does not start with {prefix}"
 
     return True, "Blockchain is valid"
 
