@@ -3,7 +3,7 @@
 **Author:** Kairullina Madina
 **Repository:** https://github.com/MadinaKairullina/Blockchain1/tree/Assignment1_corrected
 **Branch:** `Assignment1_corrected`
-**Last commit hash:** `<PASTE OUTPUT OF: git rev-parse HEAD>`
+**Last commit hash:** `786fb532781e4ff007e8b5d50ae3854efb373e67`
 
 ## Statement of Contribution (First Page)
 
