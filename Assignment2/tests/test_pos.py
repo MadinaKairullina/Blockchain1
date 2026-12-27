@@ -55,11 +55,12 @@ class PosTests(unittest.TestCase):
         unstake_tx["signature"] = sign_transaction(unstake_tx, self.v1_priv)
         state["pending_txs"].append(unstake_tx)
 
-        block, rejected = produce_block(state, timestamp=1700000002)
+        block, rejected = produce_block(state, reward=0, timestamp=1700000002)
         self.assertEqual(len(block["transactions"]), 0)
         self.assertEqual(len(rejected), 1)
         self.assertIn("zero locked coins", rejected[0][1])
         self.assertEqual(get_validator_stakes(state["utxo_set"]), {self.v1_addr: 100})
+
 
     def test_tamper_detection_in_pos_chain(self):
         state = create_genesis_state(self.v1_addr, initial_stake=100)

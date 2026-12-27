@@ -5,6 +5,7 @@ import time
 from copy import deepcopy
 
 from hash_func import sha256_hex
+from signature import sign
 from transactions import compute_tx_id, validate_transaction
 from tree import MerkleTree
 
@@ -44,18 +45,13 @@ def select_validator(utxo_set, prev_hash, index):
 
     ordered = sorted(stakes.items(), key=lambda item: item[0])
     total = sum(amount for _, amount in ordered)
-    seed_payload = json.dumps(
-        {"prev_hash": prev_hash, "index": index, "stakes": ordered},
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    seed_int = int(sha256_hex(seed_payload), 16)
+    seed_int = int(sha256_hex(f"{prev_hash}{index}"), 16)
     ticket = seed_int % total
 
     acc = 0
     for addr, amount in ordered:
         acc += amount
-        if ticket < acc:
+        if acc > ticket:
             return addr
     return ordered[-1][0]
 
@@ -70,8 +66,10 @@ def apply_tx_to_utxo(tx, utxo_set):
         locked = bool(out.get("locked", False))
         if tx_type == "stake":
             locked = True
-        elif tx_type in {"faucet", "reward", "transfer", "unstake"}:
-            locked = bool(out.get("locked", False)) if tx_type == "unstake" else False
+        elif tx_type in {"faucet", "reward", "transfer"}:
+            locked = False
+        elif tx_type == "unstake":
+            locked = bool(out.get("locked", False))
         utxo_set[f"{tx_id}:{idx}"] = {
             "address": out["address"],
             "amount": int(out["amount"]),
@@ -79,7 +77,7 @@ def apply_tx_to_utxo(tx, utxo_set):
         }
 
 
-def create_genesis_state(validator_address, initial_stake=100, timestamp=1700000000):
+def create_genesis_state(validator_address, initial_stake=50, timestamp=1700000000):
     if initial_stake <= 0:
         raise ValueError("Initial stake must be positive")
 
@@ -147,7 +145,13 @@ def load_pos_store(path=DEFAULT_POS_PATH):
         return json.load(handle)
 
 
-def produce_block(state, validator_address=None, reward=0, timestamp=None):
+def produce_block(
+    state,
+    validator_address=None,
+    validator_private_key=None,
+    reward=10,
+    timestamp=None,
+):
     blocks = state.get("blocks", [])
     if not blocks:
         raise ValueError("Chain has no genesis block")
@@ -202,13 +206,14 @@ def produce_block(state, validator_address=None, reward=0, timestamp=None):
         apply_tx_to_utxo(tx, utxo_copy)
         accepted_txs.append(tx)
 
+    ts = int(time.time()) if timestamp is None else timestamp
     if reward and reward > 0:
         reward_tx = {
             "type": "reward",
             "inputs": [],
             "outputs": [{"address": chosen_validator, "amount": int(reward), "locked": False}],
             "note": "block reward",
-            "timestamp": int(time.time()) if timestamp is None else timestamp,
+            "timestamp": ts,
             "signature": None,
         }
         reward_tx["id"] = compute_tx_id(reward_tx)
@@ -220,10 +225,9 @@ def produce_block(state, validator_address=None, reward=0, timestamp=None):
         "inputs": [],
         "outputs": [],
         "note": f"block-{next_index}",
-        "timestamp": int(time.time()) if timestamp is None else timestamp,
+        "timestamp": ts,
     })]
     merkle_root = MerkleTree(tx_ids).root
-    ts = int(time.time()) if timestamp is None else timestamp
     header = {
         "index": next_index,
         "timestamp": ts,
@@ -232,9 +236,13 @@ def produce_block(state, validator_address=None, reward=0, timestamp=None):
         "validator": chosen_validator,
         "tx_count": len(accepted_txs),
     }
+    block_hash = compute_pos_block_hash(header)
+    if validator_private_key is not None:
+        header["signature"] = sign(block_hash, validator_private_key)
+
     block = {
         "header": header,
-        "hash": compute_pos_block_hash(header),
+        "hash": block_hash,
         "validator": chosen_validator,
         "transactions": accepted_txs,
     }
